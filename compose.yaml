@@ -1,0 +1,96 @@
+name: taskflow
+services:
+  init:
+    image: alpine:3.22
+    volumes:
+      - ./ops/secrets.sh:/init.sh:ro
+      - db_keys:/db
+      - broker_keys:/broker
+      - api_keys:/api
+      - worker_keys:/worker
+    command: ["sh", "/init.sh"]
+    network_mode: none
+
+  db:
+    image: postgres:17-alpine
+    depends_on:
+      init: { condition: service_completed_successfully }
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD_FILE: /run/taskflow/admin
+      POSTGRES_DB: taskflow
+    volumes:
+      - db_keys:/run/taskflow:ro
+      - pgdata:/var/lib/postgresql/data
+      - ./ops/roles.sh:/docker-entrypoint-initdb.d/01-roles.sh:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "taskflow"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  broker:
+    image: rabbitmq:4-alpine
+    hostname: broker
+    depends_on:
+      init: { condition: service_completed_successfully }
+    volumes:
+      - broker_keys:/run/taskflow:ro
+      - rabbitdata:/var/lib/rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: taskflow
+    entrypoint: ["/bin/sh", "-ec"]
+    command: ['export RABBITMQ_DEFAULT_PASS="$$(cat /run/taskflow/amqp)" && exec docker-entrypoint.sh rabbitmq-server']
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 5s
+      timeout: 8s
+      retries: 24
+
+  api:
+    build: ./api
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      WORKER_URL: http://worker:8000
+      COOKIE_SECURE: "false"
+    volumes:
+      - api_keys:/run/taskflow:ro
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(+!r.ok))"]
+      interval: 4s
+      timeout: 3s
+      retries: 30
+
+  worker:
+    build: ./worker
+    depends_on:
+      db: { condition: service_healthy }
+      broker: { condition: service_healthy }
+    volumes:
+      - worker_keys:/run/taskflow:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
+      interval: 4s
+      timeout: 3s
+      retries: 30
+
+  web:
+    build: ./web
+    depends_on:
+      api: { condition: service_healthy }
+    ports:
+      - "127.0.0.1:${TASKFLOW_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/api/health"]
+      interval: 4s
+      timeout: 3s
+      retries: 15
+
+volumes:
+  pgdata:
+  rabbitdata:
+  db_keys:
+  broker_keys:
+  api_keys:
+  worker_keys:
