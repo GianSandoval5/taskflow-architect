@@ -1,7 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TaskService, TaskRepository, Changes } from '../src/tasks/task.service';
-import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+import {
+  PreconditionFailedException,
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import { Task } from '@prisma/client';
 
 function fixture() {
@@ -60,4 +65,15 @@ test('concurrent writes cannot silently overwrite another version', async () => 
   repository.delete = async () => false;
   await assert.rejects(service.update('a', 'one', { priority: 'HIGH' }), ConflictException);
   await assert.rejects(service.delete('a', 'one'), ConflictException);
+});
+test('an old form cannot change or delete a newer task', async () => {
+  const { service } = fixture();
+  await service.update('a', 'one', { title: 'Nueva versión' }, 1);
+  await assert.rejects(
+    service.update('a', 'one', { title: 'Antigua' }, 1),
+    PreconditionFailedException,
+  );
+  await assert.rejects(service.delete('a', 'one', 1), PreconditionFailedException);
+  assert.equal((await service.get('a', 'one')).title, 'Nueva versión');
+  await service.delete('a', 'one', 2);
 });

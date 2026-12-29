@@ -25,12 +25,20 @@ export function explain(error: unknown) {
     ? error.message
     : 'No pudimos conectar con el servidor. Vuelve a intentarlo.';
 }
-async function request<T>(path: string, method = 'GET', data?: unknown): Promise<T> {
+async function request<T>(
+  path: string,
+  method = 'GET',
+  data?: unknown,
+  version?: number,
+): Promise<T> {
   const res = await fetch('/api/' + path, {
     method,
     credentials: 'same-origin',
     signal: AbortSignal.timeout(10000),
-    headers: data ? { 'Content-Type': 'application/json' } : {},
+    headers: {
+      ...(data ? { 'Content-Type': 'application/json' } : {}),
+      ...(version ? { 'If-Match': '"' + version + '"' } : {}),
+    },
     body: data ? JSON.stringify(data) : undefined,
   });
   if (!res.ok) {
@@ -56,9 +64,9 @@ export const api = {
   logout: () => request<void>('auth/logout', 'POST', {}),
   list: () => request<Task[]>('tasks'),
   add: (draft: Draft) => request<Task>('tasks', 'POST', draft),
-  patch: (id: string, changes: Partial<Draft> & { status?: Status }) =>
-    request<Task>('tasks/' + id, 'PATCH', changes),
-  remove: (id: string) => request<void>('tasks/' + id, 'DELETE'),
+  patch: ({ id, version }: Task, changes: Partial<Draft> & { status?: Status }) =>
+    request<Task>('tasks/' + id, 'PATCH', changes, version),
+  remove: ({ id, version }: Task) => request<void>('tasks/' + id, 'DELETE', undefined, version),
   report: () => request<Report>('reports'),
   csv: () => request<Blob>('reports.csv'),
 };

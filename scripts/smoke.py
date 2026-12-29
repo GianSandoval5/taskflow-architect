@@ -54,8 +54,8 @@ class Client:
         raise AssertionError("Projection did not converge")
 
 
-def compose(action):
-    subprocess.run(["docker", "compose", action, "worker"], check=True, timeout=45)
+def compose(action, service="worker"):
+    subprocess.run(["docker", "compose", action, service], check=True, timeout=45)
 
 
 def main():
@@ -65,8 +65,8 @@ def main():
     other.register()
     user.call("POST", "tasks", {"title": "  "}, 400)
     user.call("POST", "tasks", {"title": "Test", "ownerId": "bad"}, 400)
-    stop_worker = os.getenv("TEST_RECOVERY") == "1"
-    if stop_worker:
+    test_recovery = os.getenv("TEST_RECOVERY") == "1"
+    if test_recovery:
         compose("stop")
     try:
         task = user.call("POST", "tasks", {"title": " Pendiente de revisión "}, 201)
@@ -78,25 +78,36 @@ def main():
         assert other.call("GET", "tasks") == []
         assert user.call("PATCH", path, {"status": "DONE"})["completedAt"]
         assert user.call("GET", path)["status"] == "DONE"
-        if stop_worker:
+        if test_recovery:
             user.call("GET", "reports", expected=503)
     finally:
-        if stop_worker:
+        if test_recovery:
             compose("start")
             subprocess.run(["bash", "scripts/wait.sh"], check=True)
     data = user.wait_for_report(0, 1)
     assert data["averageSeconds"] >= 0
     assert user.call("GET", "reports.csv")[0]["completed"] == "1"
     assert other.call("GET", "reports")["total"] == 0
-    user.call("PATCH", path, {"status": "IN_PROGRESS"})
+    if test_recovery:
+        compose("stop", "broker")
+    try:
+        user.call("PATCH", path, {"status": "IN_PROGRESS"})
+        assert user.call("GET", path)["status"] == "IN_PROGRESS"
+        if test_recovery:
+            # The last confirmed snapshot is still available while RabbitMQ is down.
+            assert user.call("GET", "reports")["completed"] == 1
+    finally:
+        if test_recovery:
+            compose("start", "broker")
+            subprocess.run(["bash", "scripts/wait.sh"], check=True)
     assert user.wait_for_report(1, 0)["averageSeconds"] is None
     user.call("DELETE", path, expected=204)
     user.wait_for_report(0, 0)
     user.call("POST", "auth/logout", {}, 204)
     user.call("GET", "tasks", expected=401)
     print("OK: sessions, ownership, validation, status changes, JSON, CSV, deletion")
-    if stop_worker:
-        print("OK: writes survived worker downtime")
+    if test_recovery:
+        print("OK: writes survived independent worker and broker outages")
 
 
 if __name__ == "__main__":

@@ -97,7 +97,7 @@ export function Workspace({ session, logout, brand, theme }: Props) {
       setBusy(false);
     }
   };
-  const select = (task: Task, status: Status) => void perform(() => api.patch(task.id, { status }));
+  const select = (task: Task, status: Status) => void perform(() => api.patch(task, { status }));
   const visible = tasks.filter(
     (t) =>
       (filter === 'ALL' || filter === t.status) &&
@@ -332,7 +332,7 @@ export function Workspace({ session, logout, brand, theme }: Props) {
             <button
               className="primary delete"
               disabled={busy}
-              onClick={() => perform(() => api.remove(modal.task.id))}
+              onClick={() => perform(() => api.remove(modal.task))}
             >
               Eliminar
             </button>

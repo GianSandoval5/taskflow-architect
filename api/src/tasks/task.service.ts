@@ -1,4 +1,5 @@
 import {
+  PreconditionFailedException,
   Injectable,
   BadRequestException,
   NotFoundException,
@@ -33,10 +34,11 @@ export class TaskService {
     if (!task) throw new NotFoundException('Tarea no encontrada.');
     return task;
   }
-  async update(ownerId: string, id: string, patch: Patch) {
+  async update(ownerId: string, id: string, patch: Patch, expected?: number) {
     if (!Object.values(patch).some((value) => value !== undefined))
       throw new BadRequestException('Indica al menos un cambio.');
     const task = await this.get(ownerId, id);
+    this.ensureCurrent(task, expected);
     const changes: Changes = { ...patch };
     if (patch.status && patch.status !== task.status) {
       changes.completedAt = patch.status === 'DONE' ? new Date() : null;
@@ -45,9 +47,16 @@ export class TaskService {
     if (!updated) throw this.conflict();
     return updated;
   }
-  async delete(ownerId: string, id: string) {
+  async delete(ownerId: string, id: string, expected?: number) {
     const task = await this.get(ownerId, id);
+    this.ensureCurrent(task, expected);
     if (!(await this.repository.delete(task))) throw this.conflict();
+  }
+  private ensureCurrent(task: Task, expected?: number) {
+    if (expected !== undefined && expected !== task.version)
+      throw new PreconditionFailedException(
+        'Esta tarea cambió en otra ventana. Cierra el formulario y revisa la última versión.',
+      );
   }
   private conflict() {
     return new ConflictException('La tarea cambió. Actualiza la lista y vuelve a intentar.');

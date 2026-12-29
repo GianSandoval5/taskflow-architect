@@ -54,7 +54,7 @@ export function Edit({ task, close, refresh }: DialogProps & { task?: Task; refr
           }
           setBusy(true);
           try {
-            if (task) await api.patch(task.id, data);
+            if (task) await api.patch(task, data);
             else await api.add(data);
             close();
             refresh();

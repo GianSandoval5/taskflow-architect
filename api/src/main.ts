@@ -69,7 +69,9 @@ async function main() {
       if (
         req.headers['sec-fetch-site'] === 'cross-site' ||
         (req.headers.origin &&
-          new URL(req.headers.origin, 'http://invalid').host !== req.headers.host)
+          !['http://' + req.headers.host, 'https://' + req.headers.host].includes(
+            req.headers.origin,
+          ))
       )
         return res.status(403).json({ message: 'Origen no permitido.' });
       if (['POST', 'PATCH'].includes(req.method) && !req.is('application/json'))

@@ -1,4 +1,6 @@
 import {
+  Headers,
+  BadRequestException,
   Controller,
   Get,
   Post,
@@ -11,6 +13,7 @@ import {
   HttpCode,
 } from '@nestjs/common';
 import {
+  ApiHeader,
   ApiProperty,
   ApiPropertyOptional,
   ApiTags,
@@ -23,6 +26,17 @@ import { Transform } from 'class-transformer';
 import { CurrentUser, Session, SessionGuard } from '../auth/session';
 import { TaskService } from './task.service';
 
+const VersionHeader = () =>
+  ApiHeader({
+    name: 'If-Match',
+    required: false,
+    description: 'Versión numérica entre comillas, por ejemplo "2".',
+  });
+function version(header?: string) {
+  if (header === undefined) return;
+  if (!/^"[1-9][0-9]{0,9}"$/.test(header)) throw new BadRequestException('Versión inválida.');
+  return Number(header.slice(1, -1));
+}
 class CreateTask {
   @ApiProperty({ maxLength: 120 })
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
@@ -61,17 +75,19 @@ export class TaskController {
   @Post() create(@CurrentUser() u: Session, @Body() body: CreateTask) {
     return this.tasks.create(u.sub, body);
   }
-  @Patch(':id') update(
+  @VersionHeader() @Patch(':id') update(
     @CurrentUser() u: Session,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() patch: EditTask,
+    @Headers('if-match') tag?: string,
   ) {
-    return this.tasks.update(u.sub, id, patch);
+    return this.tasks.update(u.sub, id, patch, version(tag));
   }
-  @Delete(':id') @HttpCode(204) remove(
+  @VersionHeader() @Delete(':id') @HttpCode(204) remove(
     @CurrentUser() u: Session,
     @Param('id', ParseUUIDPipe) id: string,
+    @Headers('if-match') tag?: string,
   ) {
-    return this.tasks.delete(u.sub, id);
+    return this.tasks.delete(u.sub, id, version(tag));
   }
 }
