@@ -89,3 +89,9 @@ En Linux, [setup.sh](scripts/setup.sh) comprueba la configuración, arranca en s
 | 2 | Paginar por cursor y limitar el trabajo simultáneo de los publicadores | Medir latencia p95, edad de la outbox y rendimiento con 10 000 tareas y dos réplicas |
 | 3 | Añadir revocación de sesiones, rotación de claves y trazas correlacionadas | Invalidar una sesión activa y seguir un cambio desde HTTP hasta la proyección |
 | 4 | Ensayar un despliegue de prueba en AWS y una restauración | Medir recuperación y verificar que la aplicación puede volver a la versión anterior |
+
+## Autor y redes sociales
+
+**Gian Sandoval**
+
+[LinkedIn](https://linkedin.com/in/giansandoval) · [GitHub](https://github.com/GianSandoval5) · [Portafolio](https://giansandoval.com)
