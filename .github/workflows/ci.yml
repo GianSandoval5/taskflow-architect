@@ -1,0 +1,60 @@
+name: TaskFlow CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: api/package-lock.json
+      - run: npm ci && npm run generate
+      - run: npm test
+
+  stack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Start the stack from an empty environment
+        run: bash scripts/setup.sh
+      - name: Python unit and PostgreSQL projection tests
+        run: |
+          docker compose exec -T worker sh -ec '
+            export DATABASE_URL="postgresql://metrics_user:$(cat /run/taskflow/db)@db:5432/taskflow"
+            TEST_POSTGRES=1 python -m unittest -v'
+      - name: API, isolation, worker recovery and reports
+        run: TEST_RECOVERY=1 python3 scripts/smoke.py
+      - name: Browser journey
+        working-directory: web
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium --only-shell
+          npm test
+      - name: Diagnostics
+        if: failure()
+        run: |
+          docker compose ps -a
+          docker compose logs --tail 80
+      - name: Remove ephemeral stack
+        if: always()
+        run: docker compose down -v
