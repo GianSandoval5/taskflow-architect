@@ -8,7 +8,11 @@ Un tablero personal de tareas con reportes y avisos en tiempo real. **Si el proc
 
 ## Inicio rápido
 
-Necesitas Docker con Compose v2, acceso a los registros de imágenes y el puerto 8080 libre. Desde una terminal en la raíz del repositorio ejecuta un solo comando.
+Necesitas Docker con Compose v2, acceso a los registros de imágenes y el puerto 8080 libre.
+
+### Primera ejecución
+
+Abre una terminal en la raíz del repositorio y ejecuta el siguiente comando.
 
 ```bash
 docker compose up --build
@@ -24,6 +28,16 @@ También puedes explorar la [API con Swagger](http://localhost:8080/api/docs) o 
 El primer arranque genera las claves en volúmenes locales, crea los roles de PostgreSQL y aplica las migraciones. El contenedor `init` termina con código 0. No necesitas instalar Node.js, Python ni configurar un archivo `.env`.
 
 Desde otra terminal en la raíz, `docker compose ps` muestra el estado y `docker compose down` detiene el entorno conservando datos y claves. Para cambiar de puerto usa `TASKFLOW_PORT=8090 docker compose up --build` en Bash.
+
+### Volver a iniciar sin reconstruir las imágenes
+
+Si ya ejecutaste el proyecto y conservas las imágenes locales, puedes volver a levantar los servicios en segundo plano desde una terminal en la raíz del repositorio.
+
+```bash
+docker compose up -d --no-build
+```
+
+La opción `-d` deja la terminal libre y `--no-build` reutiliza las imágenes existentes. Si cambiaste el código o las dependencias, usa `docker compose up --build` para incorporar los cambios.
 
 ## Arquitectura
 
